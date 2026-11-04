@@ -9,6 +9,7 @@ Install
 
 Options
   Press Insert in game and open "Confirm on X" to switch it off, or to try the optional modes.
+  Your choices are saved (confirm_on_x.ini in the game's save folder) and kept at the next start.
 
 Uninstall: delete this folder.
 

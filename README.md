@@ -33,7 +33,7 @@ Press **Insert** in game and open **Confirm on X**:
 - **In towns, also talk/open boxes with the bottom button**: off by default. In the village, the Hub and the Pub the two buttons swap for the hunter too (the right one then rolls).
 - **On quests, the same while a gather/carve/box prompt is shown**: off by default. While a prompt is on screen the bottom button interacts as well; nothing rolls then.
 
-The overlay also shows whether the plugin sees you in town or on a quest. Options reset at each start.
+The overlay also shows whether the plugin sees you in town or on a quest. Options are saved as soon as you change them (in `confirm_on_x.ini` in the game's save folder) and come back at the next start; until you change one, the defaults apply.
 
 ## Compatibility
 

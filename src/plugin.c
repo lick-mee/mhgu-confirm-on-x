@@ -50,6 +50,108 @@ static int g_raw_mode; // changed only between presses
 static u32 g_main, g_quest, g_player_mgr;
 static int g_on_quest = -1;
 
+// Settings: confirm_on_x.ini in the game's save storage. Defaults until the first change; read once the storage
+// mounts (it can't before the game sets up its save; tried from forge_onUpdate), written on every change.
+#define SETTINGS_FILE "confirm_on_x.ini"
+static bool g_settings_read;
+static u32 g_settings_wait; // frames until the next read attempt
+
+static u32 make_path(char *out, u32 max) {
+    const char *m = forge_fs_getSaveDataMountPoint();
+    u32 n = 0;
+    for (const char *s = m ? m : "savedata"; *s && n < max - 1; s++) out[n++] = *s;
+    for (const char *s = ":/" SETTINGS_FILE; *s && n < max - 1; s++) out[n++] = *s;
+    out[n] = 0;
+    return n;
+}
+
+int memcmp(const void *a, const void *b, u32 n) {
+    const u8 *p = a, *q = b;
+    for (; n; n--, p++, q++) if (*p != *q) return *p - *q;
+    return 0;
+}
+
+static int parse_int(const char *s, const char *end) {
+    int v = 0;
+    while (s < end && *s >= '0' && *s <= '9') v = v * 10 + (*s++ - '0');
+    return v;
+}
+
+static void settings_parse(const char *s, const char *end) {
+    while (s < end) {
+        const char *eol = s, *eq = 0;
+        while (eol < end && *eol != '\n') { if (*eol == '=' && !eq) eq = eol; eol++; }
+        if (eq) {
+            u32 k = (u32)(eq - s);
+            int v = parse_int(eq + 1, eol);
+            #define KEY(name) (k == sizeof name - 1 && !memcmp(s, name, k))
+            if (KEY("enabled")) g_enabled = v != 0;
+            else if (KEY("town_interact")) g_town_interact = v != 0;
+            else if (KEY("quest_prompt")) g_quest_prompt = v != 0;
+            #undef KEY
+        }
+        s = eol + 1;
+    }
+}
+
+// Reads the settings once; true when done (read, or there is no file yet).
+static bool settings_read(void) {
+    if (g_settings_read) return true;
+    if (g_settings_wait) { g_settings_wait--; return false; }
+    if (!forge_fs_mountSaveData()) { g_settings_wait = 120; return false; }
+    char path[64], buf[256];
+    make_path(path, sizeof path);
+    if (forge_fs_fileExists(path)) {
+        FsFile f;
+        s64 size = 0;
+        if (!nnfs_OpenFile(&f, path, FS_READ)) {
+            if (!nnfs_GetFileSize(&size, f) && size > 0) {
+                u32 n = size < (s64)sizeof buf ? (u32)size : sizeof buf;
+                if (!nnfs_ReadFile(f, 0, buf, n)) settings_parse(buf, buf + n);
+            }
+            nnfs_CloseFile(f);
+        }
+        forge_log(LOG_INFO, "confirm-on-x: settings read from %s", path);
+    }
+    forge_fs_unmountSaveData();
+    g_settings_read = true;
+    return true;
+}
+
+static char *put_line(char *q, const char *key, int v) {
+    while (*key) *q++ = *key++;
+    *q++ = '=';
+    char digits[8];
+    int n = 0;
+    do digits[n++] = (char)('0' + v % 10); while ((v /= 10) && n < 8);
+    while (n) *q++ = digits[--n];
+    *q++ = '\n';
+    return q;
+}
+
+static void settings_write(void) {
+    if (!forge_fs_mountSaveData()) { forge_log(LOG_WARN, "confirm-on-x: save storage unavailable, settings not saved"); return; }
+    char path[64], buf[128], *q = buf;
+    make_path(path, sizeof path);
+    q = put_line(q, "enabled", g_enabled);
+    q = put_line(q, "town_interact", g_town_interact);
+    q = put_line(q, "quest_prompt", g_quest_prompt);
+    u32 n = (u32)(q - buf);
+    bool ok = false;
+    FsFile f;
+    if (forge_fs_fileExists(path) || !nnfs_CreateFile(path, 0)) {
+        if (!nnfs_OpenFile(&f, path, FS_WRITE | FS_APPEND)) {
+            FsWriteOption opt = {1};
+            ok = !nnfs_SetFileSize(f, n) && !nnfs_WriteFile(f, 0, buf, n, &opt);
+            nnfs_CloseFile(f);
+        }
+    }
+    if (ok) ok = !nnfs_CommitSaveData(forge_fs_getSaveDataMountPoint() ? forge_fs_getSaveDataMountPoint() : "savedata");
+    forge_fs_unmountSaveData();
+    g_settings_read = true; // what was chosen now wins over an older file
+    forge_log(ok ? LOG_INFO : LOG_WARN, "confirm-on-x: settings %s", ok ? "saved" : "could not be saved");
+}
+
 static u32 swap_buttons(u32 b) {
     u32 d = b & BTN_DECIDE, c = b & BTN_CANCEL;
     return (b & ~(BTN_DECIDE | BTN_CANCEL)) | (d ? BTN_CANCEL : 0) | (c ? BTN_DECIDE : 0);
@@ -253,13 +355,20 @@ static void analyze(void) {
     forge_log(LOG_INFO, "confirm-on-x: %u strict, %u loose candidates", strict, loose);
 }
 
-EXPORT void forge_onUpdate(void) {
+static void dev_update(void) {
     if (forge_input_isKeyPressed(30)) snapshot(false);
     if (forge_input_isKeyPressed(31)) snapshot(true);
     if (forge_input_isKeyPressed(32)) analyze();
     if (forge_input_isKeyPressed(39)) { track_reset(); forge_log(LOG_INFO, "confirm-on-x: snapshots cleared"); }
 }
 #endif
+
+EXPORT void forge_onUpdate(void) {
+    settings_read();
+#ifdef CONFIRM_DEV
+    dev_update();
+#endif
+}
 
 EXPORT void forge_onLoad(ForgePluginInfo *info) {
     static const char name[] = "Confirm on X " PLUGIN_VERSION;
@@ -287,9 +396,11 @@ EXPORT void forge_onImGuiInit(void *ctx, void *alloc, void *freefn) {
 EXPORT void forge_onImGuiRender(void) {
     if (!igTreeNode_Str("Confirm on X###confirm-on-x")) return;
     if (!g_hooked) igTextUnformatted("Hook failed: the mod is inactive (see log.txt).", NULL);
-    igCheckbox("Confirm with bottom button, cancel with right", &g_enabled);
-    igCheckbox("In towns, also talk/open boxes with the bottom button (right one rolls)", &g_town_interact);
-    igCheckbox("On quests, the same while a gather/carve/box prompt is shown", &g_quest_prompt);
+    settings_read();
+    bool changed = igCheckbox("Confirm with bottom button, cancel with right", &g_enabled);
+    changed |= igCheckbox("In towns, also talk/open boxes with the bottom button (right one rolls)", &g_town_interact);
+    changed |= igCheckbox("On quests, the same while a gather/carve/box prompt is shown", &g_quest_prompt);
+    if (changed) settings_write();
     igTextUnformatted(g_on_quest < 0 ? "Location: not known yet" : g_on_quest ? "Location: quest" : "Location: town", NULL);
     igTreePop();
 }
