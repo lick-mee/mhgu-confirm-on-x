@@ -6,7 +6,7 @@
 # Needs Zig (on PATH, or ZIG=/path/to/zig) and Python 3. EXTRA_CFLAGS=-DCONFIRM_DEV builds the dev variant.
 set -e
 cd "$(dirname "$0")"
-VERSION=1.1.0
+VERSION=1.1.1
 ZIG=${ZIG:-zig}
 OUT=out
 mkdir -p "$OUT"

@@ -17,13 +17,25 @@ On a PlayStation-style layout the game confirms menus with Circle and goes back 
 
 ## Install
 
-1. Download `confirm-on-x-v1.0.0.zip` from [Releases](https://github.com/lick-mee/mhgu-confirm-on-x/releases).
+1. Download the latest `confirm-on-x-v….zip` from [Releases](https://github.com/lick-mee/mhgu-confirm-on-x/releases).
 2. Extract the `confirm-on-x` folder into the `mods` folder of [MHGU Recomp](https://github.com/morerokk/MHGURecomp).
 3. Start the game.
 
 There's nothing to run: it's a plugin the recomp loads by itself (`log.txt` shows `confirm-on-x: confirm on the bottom button`). To uninstall, delete the `confirm-on-x` folder.
 
 Keep `FaceButtons = Position` in `mhgurecomp.ini` (the default). It works the same with PlayStation, Xbox (XInput) and Switch-style controllers, since it goes by where the button sits, not what is printed on it.
+
+### "Exit game?" pops up when you confirm in the Main Menu
+
+Newer recomp versions (seen in 0.23.2) ask whether to quit when you press Back on the title screen's Main Menu. The recomp reads the bottom button for that itself, before this mod swaps it, so confirming there opens the question too. Turn it off in `mhgurecomp.ini`, under `[Controls]` (add the lines if they aren't there), while the game is closed:
+
+```ini
+[Controls]
+TitleBackExit = Off
+MenuConfirm = South
+```
+
+`TitleBackExit = Off` is the fix; it's also in the recomp's settings menu (F1) as **Back on the Main Menu asks to quit**. `MenuConfirm = South` is optional: it makes that settings menu confirm with the bottom button as well.
 
 ## Options
 
@@ -37,7 +49,7 @@ The overlay also shows whether the plugin sees you in town or on a quest. Option
 
 ## Compatibility
 
-- Tested on MHGU Recomp 0.9.7, which runs the game at version 1.4.0.
+- Tested on MHGU Recomp 0.9.7 and 0.23.2, which run the game at version 1.4.0. On 0.23.2, set `TitleBackExit = Off` ([why](#exit-game-pops-up-when-you-confirm-in-the-main-menu)).
 - Doesn't replace any game files, so it works alongside texture, UI and font mods ([Pixel Pack v4](https://www.reddit.com/r/MonsterHunter/comments/1icfs4z/mhgu_hd_texture_mod_60_fps_and_multiplayer_2025/), [HD Hunter Font](https://github.com/lick-mee/mhgu-hd-hunter-font), …).
 - On-screen button icons are the game's own. Field prompts (gather, carve…) still match, since the right button keeps doing those.
 - Recomp only: it's a Forge plugin that hooks the recomp's game code. Emulators aren't supported.
